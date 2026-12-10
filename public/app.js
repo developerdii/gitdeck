@@ -83,13 +83,13 @@ function modal(o) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); ret(); }
     };
     document.addEventListener("keydown", key, true);
-    m.append(
+    m.append(...[
       h("h3", {}, o.title),
       o.body ? h("div", { class: `body ${o.code ? "code" : ""}` }, o.body) : null,
       input,
       checks.length ? h("div", { class: "opts" }, checks.map((c) => h("label", {}, c.el, c.label))) : null,
       h("div", { class: "btns" }, o.cancel === false ? null : h("button", { class: "btn", onclick: () => close(null) }, o.cancel || "Cancel"), okBtn),
-    );
+    ].filter(Boolean));
     $("#modalWrap").style.display = "flex";
     (input || okBtn).focus();
     if (input) input.select();
@@ -715,7 +715,8 @@ function disposeEditors() {
   ED.diff = ED.single = null;
   for (const m of ED.models) m.dispose();
   ED.models = [];
-  ED.dirty = false;
+  ED.editModel = null;
+  setDirty(false);
 }
 function setHead(p, info) {
   updateFileNav();
@@ -763,13 +764,27 @@ async function showFile(p, data, editable) {
   if (editable) watchDirty(m);
 }
 
+// Only edits typed by the user count as "unsaved". The clean version is reset whenever
+// the content is replaced programmatically (live refresh), so viewing never prompts.
+function setDirty(v) {
+  ED.dirty = v;
+  $("#saveBtn").style.display = v ? "inline-block" : "none";
+}
 function watchDirty(m) {
-  const v0 = m.getAlternativeVersionId();
-  m.onDidChangeContent(() => {
-    ED.dirty = m.getAlternativeVersionId() !== v0;
-    $("#saveBtn").style.display = ED.dirty ? "inline-block" : "none";
-  });
   ED.editModel = m;
+  ED.clean = m.getAlternativeVersionId();
+  setDirty(false);
+  if (m.__gdWatched) return;
+  m.__gdWatched = true;
+  m.onDidChangeContent(() => {
+    if (ED.editModel !== m || ED.replacing) return;
+    setDirty(m.getAlternativeVersionId() !== ED.clean);
+  });
+}
+function replaceContent(m, text) {
+  ED.replacing = true;
+  try { m.setValue(text); } finally { ED.replacing = false; }
+  if (ED.editModel === m) { ED.clean = m.getAlternativeVersionId(); setDirty(false); }
 }
 
 async function save() {
@@ -835,12 +850,12 @@ async function refreshOpen() {
       const d = await api("/api/diff" + qs({ path: S.open.path, orig: S.open.orig }));
       const m = ED.diff?.getModel();
       if (!m || ED.dirty) return;
-      if (m.original.getValue() !== d.original.text) m.original.setValue(d.original.text);
-      if (m.modified.getValue() !== d.modified.text) { m.modified.setValue(d.modified.text); watchDirty(m.modified); }
+      if (m.original.getValue() !== d.original.text) replaceContent(m.original, d.original.text);
+      if (m.modified.getValue() !== d.modified.text) replaceContent(m.modified, d.modified.text);
     } else if (S.open.type === "file" && ED.single) {
       const d = await api("/api/file" + qs({ path: S.open.path }));
       const m = ED.single.getModel();
-      if (m.getValue() !== d.text && !ED.dirty) { m.setValue(d.text); watchDirty(m); }
+      if (m.getValue() !== d.text && !ED.dirty) replaceContent(m, d.text);
     }
   } catch {}
 }
