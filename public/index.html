@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>gitdeck</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <span id="repoName" class="tb-btn" title=""></span>
+    <button id="branchBtn" class="tb-btn" title="Branches">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 7.1c0 2.6-3 2.4-6.2 4"/></svg>
+      <span id="branchName">…</span><span class="caret">▾</span>
+    </button>
+    <div class="tb-sep"></div>
+    <button class="tb-btn" id="pullBtn" title="Pull">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v10M4 8l4 4 4-4M3 14h10"/></svg>Pull<span class="badge" id="behind"></span>
+    </button>
+    <button class="tb-btn" id="pushBtn" title="Push (⌥-click: force with lease)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 14V4M4 8l4-4 4 4M3 2h10"/></svg>Push<span class="badge" id="ahead"></span>
+    </button>
+    <button class="tb-btn" id="fetchBtn" title="Fetch all remotes">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>Fetch
+    </button>
+    <div id="opState"><span id="inProgress"></span><span class="spin" id="spin"></span><span id="opText"></span></div>
+  </div>
+
+  <div id="workspace">
+    <div id="left">
+      <div class="tabs">
+        <button class="tab" data-tab="project">Project</button>
+        <button class="tab active" data-tab="commit">Commit<span class="count" id="changeCount"></span></button>
+        <button class="tab" data-tab="stash">Stash<span class="count" id="stashCount"></span></button>
+      </div>
+
+      <div class="pane" id="pane-project">
+        <div class="mini-bar">
+          <input type="search" id="projFilter" placeholder="Search files…">
+          <button class="icon-btn" id="projCollapse" title="Collapse all"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4-3 4 3M4 13l4-3 4 3"/></svg></button>
+        </div>
+        <div class="tree" id="projTree"></div>
+      </div>
+
+      <div class="pane active" id="pane-commit">
+        <div class="mini-bar">
+          <button class="icon-btn" id="refreshBtn" title="Refresh"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
+          <button class="icon-btn" id="rollbackBtn" title="Rollback selected changes"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h7a3.5 3.5 0 0 1 0 7H6M6 3L3 6l3 3"/></svg></button>
+          <button class="icon-btn" id="groupBtn" title="Group by directory"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 4h5l1.5 1.5H14V12H2z"/></svg></button>
+          <button class="icon-btn" id="expandBtn" title="Expand/collapse all"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 3l4 3 4-3M4 10l4 3 4-3"/></svg></button>
+          <input type="search" id="changeFilter" placeholder="Filter…">
+        </div>
+        <div class="tree" id="changeTree"></div>
+        <div id="commitBox">
+          <textarea id="commitMsg" placeholder="Commit message  (⌘↵ to commit)"></textarea>
+          <div class="commit-row">
+            <label><input type="checkbox" id="amend"> Amend</label>
+            <span class="spacer"></span>
+            <span id="selInfo" style="color:var(--muted);font-size:12px"></span>
+          </div>
+          <div class="commit-row">
+            <button class="btn primary" id="commitBtn">Commit</button>
+            <button class="btn" id="commitPushBtn">Commit and Push…</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-stash">
+        <div class="stash-new">
+          <div class="commit-row"><input type="text" id="stashMsg" placeholder="Stash message (optional)"></div>
+          <div class="commit-row">
+            <label><input type="checkbox" id="stashUntracked" checked> Include untracked files</label>
+            <span class="spacer"></span>
+            <button class="btn" id="stashBtn">Stash</button>
+          </div>
+        </div>
+        <div class="tree" id="stashList" style="flex:0 1 auto;max-height:45%"></div>
+        <div class="sublabel" id="stashFilesLabel" style="display:none">Changed files</div>
+        <div class="tree" id="stashFiles"></div>
+        <div class="stash-actions" id="stashActions" style="display:none">
+          <button class="btn primary" id="stashPop">Pop</button>
+          <button class="btn" id="stashApply">Apply</button>
+          <span style="flex:1"></span>
+          <button class="btn" id="stashDrop">Drop</button>
+        </div>
+      </div>
+    </div>
+    <div id="vsplit"></div>
+
+    <div id="main">
+      <div id="editorHead">
+        <span id="editorPath"></span><span id="editorInfo"></span>
+        <div id="editorActions">
+          <span class="seg" id="modeSeg" style="display:none"><button data-mode="side" class="on">Side by side</button><button data-mode="inline">Unified</button></span>
+          <button class="icon-btn" id="prevDiff" title="Previous change (⇧F7)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 10l4-4 4 4"/></svg></button>
+          <button class="icon-btn" id="nextDiff" title="Next change (F7)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></button>
+          <button class="btn" id="saveBtn" style="display:none;height:24px;padding:0 10px">Save ⌘S</button>
+        </div>
+      </div>
+      <div id="editor"><div class="empty" id="editorEmpty"><div>Select a file on the left to see its changes</div><div><kbd>⌘K</kbd> Commit &nbsp; <kbd>⌘B</kbd> Branches &nbsp; <kbd>⌘S</kbd> Save</div></div></div>
+    </div>
+
+    <div id="hsplit"></div>
+    <div id="bottom">
+      <div class="head">
+        <span class="title">Git Log</span>
+        <select id="logRef"></select>
+        <input type="search" id="logSearch" placeholder="Search messages…">
+        <input type="search" id="logAuthor" placeholder="Author" style="width:130px">
+        <span style="flex:1"></span>
+        <span class="spin" id="logSpin"></span>
+      </div>
+      <div id="logBody">
+        <div id="logList"></div>
+        <div class="sepv"></div>
+        <div id="logDetail"><div class="hint">Select a commit to see details</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="modalWrap"><div id="modal"></div></div>
+<div id="toasts"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

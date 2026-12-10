@@ -1,0 +1,35 @@
+{
+  "name": "gitdeck",
+  "version": "0.2.0",
+  "description": "A WebStorm-style local Git panel in your browser: Node server + vanilla JS UI",
+  "main": "server.js",
+  "bin": {
+    "gitdeck": "server.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/developerdii/gitdeck.git"
+  },
+  "homepage": "https://github.com/developerdii/gitdeck#readme",
+  "bugs": {
+    "url": "https://github.com/developerdii/gitdeck/issues"
+  },
+  "keywords": [
+    "git",
+    "gui",
+    "diff",
+    "webstorm",
+    "cmux",
+    "terminal",
+    "coding-agents"
+  ]
+}
