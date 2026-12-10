@@ -9,12 +9,18 @@ No dependencies: just Node (>= 18) and git.
 
 ## Install
 
+Clone it anywhere you like, then add an alias that points to it:
+
 ```bash
-git clone https://github.com/developerdii/gitdeck.git ~/Projects/gitdeck
-echo 'alias gitdeck="node ~/Projects/gitdeck/server.js"' >> ~/.zshrc && source ~/.zshrc
+git clone https://github.com/developerdii/gitdeck.git
+cd gitdeck
+echo "alias gitdeck=\"node '$(pwd)/server.js'\"" >> ~/.zshrc && source ~/.zshrc
 ```
 
-Update with `git -C ~/Projects/gitdeck pull`.
+Using bash? Replace `~/.zshrc` with `~/.bashrc`.
+
+To update, run `git pull` in the `gitdeck` folder. Refresh the browser afterwards, and restart
+`gitdeck` if `server.js` changed.
 
 ## Usage
 
