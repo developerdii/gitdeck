@@ -928,7 +928,9 @@ function setView(v) {
   localStorage.setItem("gd-view", v);
   document.body.classList.toggle("view-modal", v === "modal");
   $("#viewLabel").textContent = v === "modal" ? "Modal" : "Panel";
-  if (v === "panel") document.body.classList.remove("viewer-open");
+  $("#inlineChk").checked = v === "panel";
+  // keep the open file: move it between the modal and the panel
+  document.body.classList.toggle("viewer-open", v === "modal" && !!S.open);
 }
 function showViewer() { if (S.view === "modal") document.body.classList.add("viewer-open"); }
 async function closeViewer() {
@@ -939,6 +941,7 @@ async function closeViewer() {
   markSelection();
 }
 $("#viewBtn").onclick = () => setView(S.view === "modal" ? "panel" : "modal");
+$("#inlineChk").onchange = (e) => setView(e.target.checked ? "panel" : "modal");
 $("#closeViewer").onclick = closeViewer;
 $("#backdrop").onclick = closeViewer;
 setView(S.view);

@@ -188,3 +188,5 @@ body.view-modal #closeViewer { display: inline-flex; }
   .crow .au { display: none; }
   #bottom .head input { width: auto; }
 }
+.inline-toggle { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap; user-select: none; }
+.inline-toggle input { margin: 0; accent-color: var(--accent); }
