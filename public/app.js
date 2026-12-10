@@ -143,6 +143,9 @@ const S = {
   log: { ref: "HEAD", items: [], selected: null, done: false },
   stashes: [],
   stashSel: null,
+  view: localStorage.getItem("gd-view") || (innerWidth < 1100 ? "modal" : "panel"),
+  changeOrder: [],
+  commitFiles: {},
   open: null, // { type: 'work'|'commit'|'file', path, orig, hash }
 };
 
@@ -207,9 +210,11 @@ function renderChanges() {
   const files = filter ? st.files.filter((f) => f.path.toLowerCase().includes(filter)) : st.files;
   const g = groupFiles(files);
   const frag = document.createDocumentFragment();
+  S.changeOrder = [];
   const section = (key, title, list) => {
     if (!list.length) return;
     const id = "grp:" + key;
+    S.changeOrder.push(...(S.groupByDir ? [...list].sort((a, b) => dirOf(a.path).localeCompare(dirOf(b.path))) : list));
     frag.append(groupRow(id, title, list, 0));
     if (S.collapsed.has(id)) return;
     if (S.groupByDir) {
@@ -432,6 +437,7 @@ async function selectStash(ref) {
   for (const r of document.querySelectorAll("#stashList .srow")) r.classList.toggle("selected", r.querySelector(".m").textContent.startsWith(ref + " "));
   if (!ref) return;
   const c = await api("/api/commit" + qs({ hash: ref }));
+  S.commitFiles[ref] = c.files;
   for (const f of c.files) el.append(commitFileRow(f, ref));
 }
 $("#stashBtn").onclick = async () => {
@@ -637,6 +643,7 @@ async function selectCommit(hash) {
   const d = $("#logDetail");
   d.innerHTML = "";
   const c = await api("/api/commit" + qs({ hash }));
+  S.commitFiles[hash] = c.files;
   d.append(h("div", { class: "detail-meta" },
     h("div", { class: "msg" }, c.message),
     h("div", { class: "sub" }, h("span", { class: "hash", title: "Copy", onclick: () => { navigator.clipboard.writeText(c.hash); toast("Hash copied"); } }, c.hash.slice(0, 10)), `  ${c.author} <${c.email}>`),
@@ -699,6 +706,7 @@ function clearEditor() {
   $("#editorInfo").textContent = "";
   $("#saveBtn").style.display = "none";
   $("#modeSeg").style.display = "none";
+  $("#fileNav").style.display = "none";
   $("#editor").innerHTML = "";
   $("#editor").append(h("div", { class: "empty" }, "Select a file on the left to see its changes"));
 }
@@ -710,6 +718,7 @@ function disposeEditors() {
   ED.dirty = false;
 }
 function setHead(p, info) {
+  updateFileNav();
   const d = dirOf(p);
   $("#editorPath").innerHTML = (d ? `<span class="dir">${esc(d)}/</span>` : "") + esc(base(p));
   $("#editorInfo").textContent = info || "";
@@ -735,7 +744,7 @@ async function showDiff(p, data, info, editable) {
   if (data.original.note || data.modified.note) return note(data.original.note || data.modified.note);
   const a = model(data.original.text, p, "a");
   const b = model(data.modified.text, p, "b");
-  ED.diff = monaco.editor.createDiffEditor($("#editor"), { ...edOpts, renderSideBySide: ED.mode === "side", originalEditable: false, readOnly: !editable, ignoreTrimWhitespace: false, renderOverviewRuler: true, hideUnchangedRegions: { enabled: false } });
+  ED.diff = monaco.editor.createDiffEditor($("#editor"), { ...edOpts, renderSideBySide: ED.mode === "side", originalEditable: false, readOnly: !editable, ignoreTrimWhitespace: false, useInlineViewWhenSpaceIsLimited: true, renderSideBySideInlineBreakpoint: 760, renderOverviewRuler: true, hideUnchangedRegions: { enabled: false } });
   ED.diff.setModel({ original: a, modified: b });
   if (editable) watchDirty(b);
   const onReady = ED.diff.onDidUpdateDiff(() => { onReady.dispose(); try { ED.diff.goToDiff("next"); } catch {} });
@@ -783,6 +792,7 @@ async function confirmLeave() {
 async function openWork(f) {
   if (!f || !(await confirmLeave())) return;
   S.open = { type: "work", path: f.path, orig: f.orig };
+  showViewer();
   markSelection();
   const d = await api("/api/diff" + qs({ path: f.path, orig: f.orig }));
   if (S.open?.path !== f.path) return;
@@ -791,6 +801,7 @@ async function openWork(f) {
 async function openCommitFile(hash, f) {
   if (!(await confirmLeave())) return;
   S.open = { type: "commit", path: f.path, hash };
+  showViewer();
   markSelection();
   const d = await api("/api/commitdiff" + qs({ hash, path: f.path, orig: f.orig }));
   await showDiff(f.path, d, `  ${hash.startsWith("stash") ? hash : hash.slice(0, 8)}${f.orig ? ` · ${f.orig} →` : ""}`, false);
@@ -798,6 +809,7 @@ async function openCommitFile(hash, f) {
 async function openFile(p) {
   if (!(await confirmLeave())) return;
   S.open = { type: "file", path: p };
+  showViewer();
   markSelection();
   const d = await api("/api/file" + qs({ path: p }));
   await showFile(p, d, d.editable);
@@ -833,6 +845,52 @@ async function refreshOpen() {
   } catch {}
 }
 
+// ---------------- Diff: Panel / Modal ----------------
+function setView(v) {
+  S.view = v;
+  localStorage.setItem("gd-view", v);
+  document.body.classList.toggle("view-modal", v === "modal");
+  $("#viewLabel").textContent = v === "modal" ? "Modal" : "Panel";
+  if (v === "panel") document.body.classList.remove("viewer-open");
+}
+function showViewer() { if (S.view === "modal") document.body.classList.add("viewer-open"); }
+async function closeViewer() {
+  if (!document.body.classList.contains("viewer-open")) return;
+  if (!(await confirmLeave())) return;
+  document.body.classList.remove("viewer-open");
+  clearEditor();
+  markSelection();
+}
+$("#viewBtn").onclick = () => setView(S.view === "modal" ? "panel" : "modal");
+$("#closeViewer").onclick = closeViewer;
+$("#backdrop").onclick = closeViewer;
+setView(S.view);
+
+// previous / next file in the list the open file came from
+function navList() {
+  const o = S.open;
+  if (!o) return null;
+  if (o.type === "work") return S.changeOrder;
+  if (o.type === "commit") return S.commitFiles[o.hash] || null;
+  return null;
+}
+function updateFileNav() {
+  const L = navList();
+  const i = L ? L.findIndex((f) => f.path === S.open.path) : -1;
+  $("#fileNav").style.display = i >= 0 && L.length > 1 ? "inline-flex" : "none";
+  if (i >= 0) $("#filePos").textContent = `${i + 1} / ${L.length}`;
+}
+function navFile(d) {
+  const L = navList();
+  if (!L) return;
+  const n = L[L.findIndex((f) => f.path === S.open.path) + d];
+  if (!n) return;
+  if (S.open.type === "work") openWork(n);
+  else openCommitFile(S.open.hash, n);
+}
+$("#prevFile").onclick = () => navFile(-1);
+$("#nextFile").onclick = () => navFile(1);
+
 // ---------------- splitters ----------------
 function splitter(el, cssVar, axis, min, invert) {
   const saved = localStorage.getItem("gd-" + cssVar);
@@ -865,7 +923,11 @@ document.addEventListener("keydown", (e) => {
   else if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); setTab("commit"); $("#commitMsg").focus(); }
   else if (mod && e.key.toLowerCase() === "b") { e.preventDefault(); showBranches(); }
   else if (e.key === "F7") { e.preventDefault(); nav(e.shiftKey ? "previous" : "next"); }
-  else if (e.key === "Escape") closePopup();
+  else if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp") && S.open) { e.preventDefault(); navFile(e.key === "ArrowDown" ? 1 : -1); }
+  else if (e.key === "Escape") {
+    if (openPopup) closePopup();
+    else if ($("#modalWrap").style.display !== "flex") closeViewer();
+  }
 });
 addEventListener("beforeunload", (e) => { if (ED.dirty) { e.preventDefault(); e.returnValue = ""; } });
 

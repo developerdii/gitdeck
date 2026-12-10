@@ -24,6 +24,9 @@
     <button class="tb-btn" id="fetchBtn" title="Fetch all remotes">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>Fetch
     </button>
+    <button class="tb-btn" id="viewBtn" title="Where diffs open: in the panel, or in a large modal (better on narrow screens)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5.5 2.5v11"/></svg>Diff: <span id="viewLabel">Panel</span>
+    </button>
     <div id="opState"><span id="inProgress"></span><span class="spin" id="spin"></span><span id="opText"></span></div>
   </div>
 
@@ -92,10 +95,16 @@
       <div id="editorHead">
         <span id="editorPath"></span><span id="editorInfo"></span>
         <div id="editorActions">
+          <span class="filenav" id="fileNav" style="display:none">
+            <button class="icon-btn" id="prevFile" title="Previous file (⌥↑)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 4L6 8l4 4"/></svg></button>
+            <span id="filePos"></span>
+            <button class="icon-btn" id="nextFile" title="Next file (⌥↓)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 4l4 4-4 4"/></svg></button>
+          </span>
           <span class="seg" id="modeSeg" style="display:none"><button data-mode="side" class="on">Side by side</button><button data-mode="inline">Unified</button></span>
           <button class="icon-btn" id="prevDiff" title="Previous change (⇧F7)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 10l4-4 4 4"/></svg></button>
           <button class="icon-btn" id="nextDiff" title="Next change (F7)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></button>
           <button class="btn" id="saveBtn" style="display:none;height:24px;padding:0 10px">Save ⌘S</button>
+          <button class="icon-btn" id="closeViewer" title="Close (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
       </div>
       <div id="editor"><div class="empty" id="editorEmpty"><div>Select a file on the left to see its changes</div><div><kbd>⌘K</kbd> Commit &nbsp; <kbd>⌘B</kbd> Branches &nbsp; <kbd>⌘S</kbd> Save</div></div></div>
@@ -120,6 +129,7 @@
   </div>
 </div>
 
+<div id="backdrop"></div>
 <div id="modalWrap"><div id="modal"></div></div>
 <div id="toasts"></div>
 

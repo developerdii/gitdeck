@@ -39,6 +39,9 @@ in the same repo just prints the URL of the instance that is already running.
 - **Git Log:** branch filter, message and author search, per-commit file diffs, file history
 - **Diff viewer:** Monaco (the VS Code editor), side-by-side or unified, F7 / ⇧F7 to jump
   between changes, the working copy side is editable
+- **Diff: Panel / Modal** (toolbar toggle): open diffs in the panel, or in a large modal
+  that covers the window, which works better on narrow screens. ⌥↑ / ⌥↓ jump to the
+  previous / next file, Esc closes the modal. Narrow windows default to Modal.
 - Pull / Push (⌥-click for force-with-lease) / Fetch with ahead/behind counters
 - Live refresh: changes made from the terminal or by an agent show up automatically
 
