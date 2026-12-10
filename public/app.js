@@ -927,7 +927,6 @@ function setView(v) {
   S.view = v;
   localStorage.setItem("gd-view", v);
   document.body.classList.toggle("view-modal", v === "modal");
-  $("#viewLabel").textContent = v === "modal" ? "Modal" : "Panel";
   $("#inlineChk").checked = v === "panel";
   // keep the open file: move it between the modal and the panel
   document.body.classList.toggle("viewer-open", v === "modal" && !!S.open);
@@ -940,7 +939,6 @@ async function closeViewer() {
   clearEditor();
   markSelection();
 }
-$("#viewBtn").onclick = () => setView(S.view === "modal" ? "panel" : "modal");
 $("#inlineChk").onchange = (e) => setView(e.target.checked ? "panel" : "modal");
 $("#closeViewer").onclick = closeViewer;
 $("#backdrop").onclick = closeViewer;
