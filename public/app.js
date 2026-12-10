@@ -29,9 +29,16 @@ const fullDate = (t) => new Date(t * 1000).toLocaleString();
 
 async function api(path, body) {
   const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Gitdeck": "1" }, body: JSON.stringify(body) };
-  const r = await fetch(path, opts);
-  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-  if (!r.ok) { const e = new Error(j.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
+  let r;
+  try {
+    r = await fetch(path, opts);
+  } catch {
+    throw new Error("Can't reach the gitdeck server. Is it still running in the terminal?");
+  }
+  const text = await r.text().catch(() => "");
+  let j;
+  try { j = JSON.parse(text); } catch { j = { error: text.trim() ? `HTTP ${r.status}` : "Lost connection to the gitdeck server" }; }
+  if (!r.ok || j.error) { const e = new Error(j.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
   return j;
 }
 const qs = (o) => "?" + new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== "")).toString();
@@ -155,7 +162,7 @@ async function refreshStatus() {
     ip.innerHTML = "";
     ip.append(`${st.inProgress} in progress`, h("button", { onclick: () => op("Abort", () => api("/api/abort", {})).then(refreshAll) }, "Abort"));
   } else ip.style.display = "none";
-  // check newly seen changes by default (except unversioned), like WebStorm
+  // check newly seen changes by default (except unversioned files)
   const now = new Set();
   for (const f of st.files) {
     now.add(f.path);

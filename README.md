@@ -1,8 +1,9 @@
 # gitdeck
 
-A WebStorm-style Git panel that runs in your browser. Built for terminal-first
-workflows (for example running coding agents in [cmux](https://cmux.com)), where you
-still want IDE-grade branch switching, change review and committing next to the terminal.
+A local Git panel that runs in your browser. Built for terminal-first workflows (for
+example running coding agents in [cmux](https://cmux.com)), where you still want the
+branch switching, change review and committing you are used to from an IDE, right next
+to the terminal.
 
 No dependencies: just Node (>= 18) and git.
 
@@ -48,7 +49,7 @@ server.js         Node: HTTP server, /api/* endpoints, git commands, live refres
 public/
   index.html      UI skeleton
   app.js          UI logic (vanilla JS, no build step)
-  style.css       Theme (Darcula-like)
+  style.css       Dark theme
 ```
 
 ## Development

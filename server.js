@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gitdeck — a WebStorm-style local Git panel. No dependencies, just Node + git.
+// gitdeck — a local Git panel in your browser. No dependencies, just Node + git.
 "use strict";
 
 const http = require("http");
@@ -32,6 +32,9 @@ function run(args, opts = {}) {
   return new Promise((resolve) => {
     const p = spawn("git", args, {
       cwd: opts.cwd || ROOT,
+      // New session without a controlling terminal: ssh/git can't hang waiting for a
+      // passphrase or host-key prompt in the terminal gitdeck was started from.
+      detached: true,
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: "0",
@@ -448,12 +451,12 @@ const api = {
   },
 
   async "POST /api/fetch"() {
-    const r = await git(["fetch", "--all", "--prune"], { timeout: 120000, locks: true });
+    const r = await git(["fetch", "--all", "--prune"], { timeout: 300000, locks: true });
     return { ok: true, output: r.stderr.trim() };
   },
 
   async "POST /api/pull"() {
-    const r = await run(["pull", "--no-edit"], { timeout: 120000, locks: true });
+    const r = await run(["pull", "--no-edit"], { timeout: 300000, locks: true });
     if (r.code !== 0) throw new Error((r.stdout.toString() + "\n" + r.stderr).trim());
     return { ok: true, output: txt(r).trim() };
   },
@@ -473,7 +476,7 @@ async function doPush(force) {
     const remote = remotes.includes("origin") ? "origin" : remotes[0];
     args.push("-u", remote, "HEAD");
   }
-  const r = await git(args, { timeout: 120000, locks: true });
+  const r = await git(args, { timeout: 300000, locks: true });
   return r.stderr.trim();
 }
 
@@ -546,10 +549,27 @@ function serve(port) {
       for await (const c of req) chunks.push(c);
       try { body = JSON.parse(Buffer.concat(chunks).toString() || "{}"); } catch { return send(res, 400, { error: "bad json" }); }
     }
+    if (req.method === "POST") {
+      // Mutations (fetch/pull/push…) can take minutes. Send headers right away and keep the
+      // connection alive with whitespace (valid leading JSON whitespace) so browsers don't
+      // drop the request; errors are reported in the body as { error }.
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.write(" ");
+      const keepAlive = setInterval(() => res.write(" "), 5000);
+      let out;
+      try {
+        out = await handler(Object.fromEntries(url.searchParams), body);
+      } catch (e) {
+        out = { error: e.message };
+      } finally {
+        clearInterval(keepAlive);
+      }
+      res.end(JSON.stringify(out));
+      notify();
+      return;
+    }
     try {
-      const out = await handler(Object.fromEntries(url.searchParams), body);
-      send(res, 200, out);
-      if (req.method === "POST") notify();
+      send(res, 200, await handler(Object.fromEntries(url.searchParams), body));
     } catch (e) {
       send(res, e.git ? 409 : 500, { error: e.message });
     }
