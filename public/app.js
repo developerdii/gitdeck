@@ -688,7 +688,8 @@ function loadMonaco() {
           "diffEditor.insertedLineBackground": "#294436aa", "diffEditor.removedLineBackground": "#484a4a00", "editorGutter.background": "#1e1f22",
         } });
         monaco.editor.setTheme("gp");
-        resolve(monaco);
+        registerVue(monaco);
+        preloadLanguages(monaco, ["typescript", "javascript", "scss", "css", "html"]).then(() => resolve(monaco));
       }, reject);
     };
     document.head.append(s);
@@ -696,7 +697,52 @@ function loadMonaco() {
   return monacoReady;
 }
 
-const ED = { diff: null, single: null, models: [], dirty: false, mode: localStorage.getItem("gd-mode") || "side" };
+// Embedded languages (Vue <script>/<style>, HTML <script>) only color correctly if their
+// modes are already loaded when a file opens, so load them up front (max ~3s).
+async function preloadLanguages(monaco, langs) {
+  for (const l of langs) monaco.editor.createModel("", l).dispose();
+  const probe = { typescript: "const a = 1", javascript: "const a = 1", scss: "a { b: c }", css: "a { b: c }", html: "<a></a>" };
+  const ready = () => langs.every((l) => monaco.editor.tokenize(probe[l], l)[0].some((t) => t.type));
+  for (let i = 0; i < 60 && !ready(); i++) await new Promise((r) => setTimeout(r, 50));
+}
+
+// Vue single-file components: <template> as HTML, <script> as TypeScript (a superset of JS),
+// <style> as SCSS (a superset of CSS). Top-level blocks start at column 0, so the closing
+// tags are matched only at the start of a line; nested <template v-slot> tags stay inside.
+function registerVue(monaco) {
+  monaco.languages.register({ id: "vue", extensions: [".vue"], aliases: ["Vue"] });
+  const open = (tag, lang) => [
+    new RegExp(`^(<)(${tag})(\\b[^>]*)(>)`),
+    ["delimiter", "tag", "attribute.name", { token: "delimiter", next: `@${tag}`, nextEmbedded: lang }],
+  ];
+  const close = (tag) => [new RegExp(`^</${tag}\\s*>`), { token: "@rematch", next: "@pop", nextEmbedded: "@pop" }];
+  monaco.languages.setMonarchTokensProvider("vue", {
+    tokenizer: {
+      root: [
+        open("template", "html"),
+        open("script", "typescript"),
+        open("style", "scss"),
+        [/(<\/)(template|script|style)(\s*)(>)/, ["delimiter", "tag", "", "delimiter"]],
+        [/<!--/, "comment", "@comment"],
+        [/[^<]+/, ""],
+        [/</, ""],
+      ],
+      template: [close("template")],
+      script: [close("script")],
+      style: [close("style")],
+      comment: [[/-->/, "comment", "@pop"], [/[^-]+/, "comment"], [/./, "comment"]],
+    },
+  });
+  monaco.languages.setLanguageConfiguration("vue", {
+    comments: { blockComment: ["<!--", "-->"] },
+    brackets: [["<!--", "-->"], ["<", ">"], ["{", "}"], ["(", ")"], ["[", "]"]],
+  });
+}
+
+const ED = {
+  diff: null, single: null, models: [], dirty: false,
+  mode: localStorage.getItem("gd-mode") || (innerWidth < 1100 ? "inline" : "side"),
+};
 const edOpts = { automaticLayout: true, fontFamily: "JetBrains Mono, Menlo, monospace", fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, renderWhitespace: "selection", smoothScrolling: true };
 
 function clearEditor() {
@@ -729,8 +775,21 @@ function note(msg) {
   $("#editor").append(h("div", { class: "empty" }, msg));
 }
 let uriSeq = 0;
+// Languages Monaco has no built-in mode for, mapped to the closest one it has.
+// .vue/.svelte/.astro use the HTML mode, which highlights <template> markup and embeds
+// JavaScript for <script> and CSS for <style>.
+const LANG_BY_EXT = { vue: "vue", svelte: "html", astro: "html", neon: "yaml", toml: "ini", conf: "ini", env: "ini", mdx: "markdown", cjs: "javascript", mjs: "javascript", cts: "typescript", mts: "typescript", jsonc: "json", json5: "json", lock: "json" };
+const LANG_BY_NAME = { dockerfile: "dockerfile", makefile: "shell", ".env": "ini", ".env.example": "ini", ".htaccess": "ini", ".gitignore": "ini", ".dockerignore": "ini", "composer.lock": "json" };
+function langFor(p) {
+  const name = base(p).toLowerCase();
+  if (LANG_BY_NAME[name]) return LANG_BY_NAME[name];
+  if (name.startsWith(".env")) return "ini";
+  if (name.startsWith("dockerfile")) return "dockerfile";
+  const ext = name.includes(".") ? name.split(".").pop() : "";
+  return LANG_BY_EXT[ext]; // undefined → Monaco picks by extension
+}
 function model(text, p, tag) {
-  const m = monaco.editor.createModel(text, undefined, monaco.Uri.from({ scheme: "gp", path: `/${tag}${++uriSeq}/${p}` }));
+  const m = monaco.editor.createModel(text, langFor(p), monaco.Uri.from({ scheme: "gp", path: `/${tag}${++uriSeq}/${p}` }));
   ED.models.push(m);
   return m;
 }
@@ -745,7 +804,7 @@ async function showDiff(p, data, info, editable) {
   if (data.original.note || data.modified.note) return note(data.original.note || data.modified.note);
   const a = model(data.original.text, p, "a");
   const b = model(data.modified.text, p, "b");
-  ED.diff = monaco.editor.createDiffEditor($("#editor"), { ...edOpts, renderSideBySide: ED.mode === "side", originalEditable: false, readOnly: !editable, ignoreTrimWhitespace: false, useInlineViewWhenSpaceIsLimited: true, renderSideBySideInlineBreakpoint: 760, renderOverviewRuler: true, hideUnchangedRegions: { enabled: false } });
+  ED.diff = monaco.editor.createDiffEditor($("#editor"), { ...edOpts, renderSideBySide: ED.mode === "side", originalEditable: false, readOnly: !editable, ignoreTrimWhitespace: false, useInlineViewWhenSpaceIsLimited: false, renderOverviewRuler: true, hideUnchangedRegions: { enabled: false } });
   ED.diff.setModel({ original: a, modified: b });
   if (editable) watchDirty(b);
   const onReady = ED.diff.onDidUpdateDiff(() => { onReady.dispose(); try { ED.diff.goToDiff("next"); } catch {} });
@@ -831,13 +890,16 @@ async function openFile(p) {
 }
 function markSelection() { renderChanges(); if (S.tree && S.tab === "project") renderProject(); }
 
-for (const b of document.querySelectorAll("#modeSeg button")) b.onclick = () => {
+function syncViewButtons() {
+  for (const x of document.querySelectorAll("#modeSeg button[data-mode]")) x.classList.toggle("on", x.dataset.mode === ED.mode);
+}
+for (const b of document.querySelectorAll("#modeSeg button[data-mode]")) b.onclick = () => {
   ED.mode = b.dataset.mode;
   localStorage.setItem("gd-mode", ED.mode);
-  for (const x of document.querySelectorAll("#modeSeg button")) x.classList.toggle("on", x === b);
+  syncViewButtons();
   ED.diff?.updateOptions({ renderSideBySide: ED.mode === "side" });
 };
-for (const x of document.querySelectorAll("#modeSeg button")) x.classList.toggle("on", x.dataset.mode === ED.mode);
+syncViewButtons();
 const nav = (dir) => { try { ED.diff?.goToDiff(dir); } catch {} };
 $("#prevDiff").onclick = () => nav("previous");
 $("#nextDiff").onclick = () => nav("next");
